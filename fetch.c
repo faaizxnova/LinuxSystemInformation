@@ -6,6 +6,9 @@
 #include <limits.h>
 #include <mntent.h>
 #include <sys/statvfs.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <unistd.h>
 
 typedef struct {
     double clock;
@@ -41,13 +44,26 @@ typedef struct {
 
 } storage_info_t;
 
+typedef struct {
+    char *name;
+    char *parent_device;
+
+    unsigned int partition_number;
+
+    unsigned long long start_sector;
+    unsigned long long sector_count;
+
+    double capacityGiB;
+
+} partition_info_t;
+
 int get_cpu_info(cpu_info_t * cpu) {
     FILE* fp;
     char line[256];
     char* info[4] = {"processor", "vendor_id", "model name", "cpu MHz"};
     int iter = 0;
     int i = 0;
-
+    
     fp = fopen("/proc/cpuinfo", "r");
 
     if(fp == NULL) {
@@ -347,6 +363,66 @@ cleanup:
     return result;
 }
 
+int is_partition(const char * device_path) {
+    if(device_path == NULL) {
+        return -1;
+    }
+
+    char path[PATH_MAX];
+
+    int length = snprintf(path, sizeof(path), "%s/partition", device_path);
+
+    if(length < 0 || (size_t)length >= sizeof(path)) {
+        return -1;
+    }
+
+    if(access(path, F_OK) == 0) {
+        return 1;
+    }
+
+    if(errno == ENOENT) {
+        return 0;
+    }
+
+    return -1;
+}
+
+int discover_block_devices(void) {
+    DIR * dir = opendir("/sys/block");
+
+    if(dir == NULL) {
+        perror("opendir");
+        return -1;
+    }
+
+    struct dirent * entry;
+    struct stat info;
+    char path[PATH_MAX];
+
+    while((entry = readdir(dir)) != NULL) {
+        if(strcmp(entry -> d_name, ".") == 0 || strcmp(entry -> d_name, "..") == 0) {
+            continue;
+        }
+
+        int length = snprintf(path, sizeof(path), "/sys/block/%s", entry -> d_name);
+
+        if(length < 0 || (size_t)length >= sizeof(path)) continue;
+
+        if(stat(path, &info) == -1) continue;
+
+        if(!S_ISDIR(info.st_mode)) continue;
+        
+        printf("Block Devices : %s\n", entry -> d_name);
+    }
+
+    if(closedir(dir) == -1) {
+        perror("closedir");
+        return -1;
+    }
+
+    return 0;
+}
+
 void displayInfoCPU(cpu_info_t * cpu) {
     for(int i = 0; i < 11; ++ i) {
         printf("\n%d\n", i + 1);
@@ -393,8 +469,19 @@ int main(void) {
     get_storage_info(&nvme);
 
     //displayInfoCPU(cpu);
-    // displayInfoMemory(&mem);
-    displayInfoStorage(&nvme);
+    //displayInfoMemory(&mem);
+    //displayInfoStorage(&nvme);
+
+    //discover_block_devices();
+
+    printf("NVMe: %d\n",
+        is_partition("/sys/block/nvme0n1"));
+
+    printf("Partition 6: %d\n",
+        is_partition("/sys/block/nvme0n1/nvme0n1p6"));
+
+    printf("ZRAM: %d\n",
+        is_partition("/sys/block/zram0"));
     
     return 0;
 }
