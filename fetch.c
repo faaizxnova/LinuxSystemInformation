@@ -423,6 +423,45 @@ int discover_block_devices(void) {
     return 0;
 }
 
+int read_sys_ull(const char * path, size_t * value) {
+    if(path == NULL) {
+        perror("path is not defined\n");
+        return -1;
+    }
+
+    FILE * fp = fopen(path, "r");
+    char line[256];
+    errno = 0;
+
+    if(fgets(line, sizeof(line), fp) == NULL) {
+        perror("error while reading\n");
+        return -1;
+    }
+    
+    char * end;
+    *value = strtoull(line, &end, 10);
+
+        if (line == end) {
+        fprintf(stderr, "not found\n");
+
+    }
+
+    if (errno == ERANGE) {
+        fprintf(stderr, "out of range\n");
+    }
+
+    while (isspace((unsigned char)*end))
+        end++;
+
+    if (*end != '\0') {
+        fprintf(stderr, "Unexpected characters while reading\n");
+        return -1;
+
+    }
+
+    return 0;
+}
+
 void displayInfoCPU(cpu_info_t * cpu) {
     for(int i = 0; i < 11; ++ i) {
         printf("\n%d\n", i + 1);
@@ -460,6 +499,8 @@ void displayInfoStorage(storage_info_t * nvme) {
 }
 
 int main(void) {
+    size_t value = 0;
+
     cpu_info_t cpu[11];
     mem_info_t mem;
     storage_info_t nvme = {0};
@@ -474,14 +515,20 @@ int main(void) {
 
     //discover_block_devices();
 
-    printf("NVMe: %d\n",
-        is_partition("/sys/block/nvme0n1"));
+    // printf("NVMe: %d\n",
+    //     is_partition("/sys/block/nvme0n1"));
 
-    printf("Partition 6: %d\n",
-        is_partition("/sys/block/nvme0n1/nvme0n1p6"));
+    // printf("Partition 6: %d\n",
+    //     is_partition("/sys/block/nvme0n1/nvme0n1p6"));
 
-    printf("ZRAM: %d\n",
-        is_partition("/sys/block/zram0"));
+    // printf("ZRAM: %d\n",
+    //     is_partition("/sys/block/zram0"));
     
+    read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/partition", &value);
+    printf("\n%llu", value);
+    read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/start", &value);
+    printf("\n%llu", value);
+    read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/size", &value);
+    printf("\n%llu", value);
     return 0;
 }
