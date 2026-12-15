@@ -423,7 +423,7 @@ int discover_block_devices(void) {
     return 0;
 }
 
-int read_sys_ull(const char * path, size_t * value) {
+int read_sys_ull(const char * path, unsigned long long * value) {
     if(path == NULL) {
         perror("path is not defined\n");
         return -1;
@@ -473,6 +473,114 @@ void displayInfoCPU(cpu_info_t * cpu) {
     }
 }
 
+
+int read_partition_metadata(
+    const char *partition_path,
+    const char *parent_name,
+    partition_info_t *partition
+) {
+    if (partition_path == NULL ||
+        parent_name == NULL ||
+        partition == NULL ||
+        partition_path[0] == '\0' ||
+        parent_name[0] == '\0') {
+        return -1;
+    }
+
+    if (is_partition(partition_path) != 1) {
+        fprintf(stderr, "Invalid partition path\n");
+        return -1;
+    }
+
+    const char *last = strrchr(partition_path, '/');
+
+    if (last == NULL || last[1] == '\0') {
+        return -1;
+    }
+
+    const char *partition_name = last + 1;
+
+    partition_info_t temp = {0};
+
+    temp.name = malloc(strlen(partition_name) + 1);
+
+    if (temp.name == NULL)
+        goto cleanup;
+
+    strcpy(temp.name, partition_name);
+
+    temp.parent_device = malloc(strlen(parent_name) + 1);
+
+    if (temp.parent_device == NULL)
+        goto cleanup;
+
+    strcpy(temp.parent_device, parent_name);
+
+    char attr_path[PATH_MAX];
+    int length;
+
+    unsigned long long number;
+    
+    length = snprintf(
+        attr_path,
+        sizeof(attr_path),
+        "%s/partition",
+        partition_path
+    );
+
+    if (length < 0 || (size_t)length >= sizeof(attr_path))
+        goto cleanup;
+
+    if (read_sys_ull(attr_path, &number) != 0)
+        goto cleanup;
+
+    if (number == 0 || number > UINT_MAX)
+        goto cleanup;
+
+    temp.partition_number = (unsigned int)number;
+
+    length = snprintf(
+        attr_path,
+        sizeof(attr_path),
+        "%s/start",
+        partition_path
+    );
+
+    if (length < 0 || (size_t)length >= sizeof(attr_path))
+        goto cleanup;
+
+    if (read_sys_ull(attr_path, &temp.start_sector) != 0)
+        goto cleanup;
+
+    length = snprintf(
+        attr_path,
+        sizeof(attr_path),
+        "%s/size",
+        partition_path
+    );
+
+    if (length < 0 || (size_t)length >= sizeof(attr_path))
+        goto cleanup;
+
+    if (read_sys_ull(attr_path, &temp.sector_count) != 0)
+        goto cleanup;
+
+    temp.capacityGiB = (double)(
+        ((long double)temp.sector_count * 512.0L) /
+        (1024.0L * 1024.0L * 1024.0L)
+    );
+
+    *partition = temp;
+
+    return 0;
+
+cleanup:
+    free(temp.name);
+    free(temp.parent_device);
+
+    return -1;
+}
+
 void displayInfoMemory(mem_info_t * mem) {
     printf("Memory Total : %llu\n", mem -> memTot);
     printf("Memory Free : %llu\n", mem -> memFree);
@@ -499,7 +607,7 @@ void displayInfoStorage(storage_info_t * nvme) {
 }
 
 int main(void) {
-    size_t value = 0;
+    unsigned long long value = 0;
 
     cpu_info_t cpu[11];
     mem_info_t mem;
