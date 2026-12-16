@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
+#include <stdint.h>
 
 typedef struct {
     double clock;
@@ -581,6 +582,126 @@ cleanup:
     return -1;
 }
 
+
+int get_partition_info(
+    partition_info_t **partitions,
+    size_t *count
+) {
+    if (partitions == NULL || count == NULL)
+        return -1;
+
+    *partitions = NULL;
+    *count = 0;
+
+    DIR *block_dir = opendir("/sys/block");
+
+    if (block_dir == NULL) {
+        perror("opendir /sys/block");
+        return -1;
+    }
+
+    struct dirent *device_entry;
+    int result = 0;
+
+    while ((device_entry = readdir(block_dir)) != NULL) {
+
+        if (strcmp(device_entry->d_name, ".") == 0 ||
+            strcmp(device_entry->d_name, "..") == 0)
+            continue;
+
+        char device_path[PATH_MAX];
+
+        int length = snprintf(
+            device_path,
+            sizeof(device_path),
+            "/sys/block/%s",
+            device_entry->d_name
+        );
+
+        if (length < 0 ||
+            (size_t)length >= sizeof(device_path))
+            continue;
+
+        struct stat info;
+
+        if (stat(device_path, &info) == -1 ||
+            !S_ISDIR(info.st_mode))
+            continue;
+
+        DIR *device_dir = opendir(device_path);
+
+        if (device_dir == NULL)
+            continue;
+
+        struct dirent *partition_entry;
+
+        while ((partition_entry = readdir(device_dir)) != NULL) {
+
+            if (strcmp(partition_entry->d_name, ".") == 0 ||
+                strcmp(partition_entry->d_name, "..") == 0)
+                continue;
+
+            char partition_path[PATH_MAX];
+
+            length = snprintf(
+                partition_path,
+                sizeof(partition_path),
+                "%s/%s",
+                device_path,
+                partition_entry->d_name
+            );
+
+            if (length < 0 ||
+                (size_t)length >= sizeof(partition_path))
+                continue;
+
+            if (is_partition(partition_path) != 1)
+                continue;
+
+            partition_info_t current = {0};
+
+            if (read_partition_metadata(
+                    partition_path,
+                    device_entry->d_name,
+                    &current) != 0)
+                continue;
+
+            if (*count >= SIZE_MAX / sizeof(**partitions)) {
+                free(current.name);
+                free(current.parent_device);
+                result = -1;
+                break;
+            }
+
+            partition_info_t *temp = realloc(
+                *partitions,
+                (*count + 1) * sizeof(**partitions)
+            );
+
+            if (temp == NULL) {
+                free(current.name);
+                free(current.parent_device);
+                result = -1;
+                break;
+            }
+
+            *partitions = temp;
+
+            (*partitions)[*count] = current;
+            (*count)++;
+        }
+
+        closedir(device_dir);
+
+        if (result != 0)
+            break;
+    }
+
+    closedir(block_dir);
+
+    return result;
+}
+
 void displayInfoMemory(mem_info_t * mem) {
     printf("Memory Total : %llu\n", mem -> memTot);
     printf("Memory Free : %llu\n", mem -> memFree);
@@ -632,11 +753,12 @@ int main(void) {
     // printf("ZRAM: %d\n",
     //     is_partition("/sys/block/zram0"));
     
-    read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/partition", &value);
-    printf("\n%llu", value);
-    read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/start", &value);
-    printf("\n%llu", value);
-    read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/size", &value);
-    printf("\n%llu", value);
+    // read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/partition", &value);
+    // printf("\n%llu", value);
+    // read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/start", &value);
+    // printf("\n%llu", value);
+    // read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/size", &value);
+    // printf("\n%llu", value);
+    
     return 0;
 }
