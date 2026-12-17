@@ -6,6 +6,7 @@
 #include <limits.h>
 #include <mntent.h>
 #include <sys/statvfs.h>
+#include <sys/types.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
@@ -46,6 +47,22 @@ typedef struct {
 } storage_info_t;
 
 typedef struct {
+    char *source;
+    char *mount_point;
+    char *filesystem_type;
+
+    uint64_t totalBytes;
+    uint64_t freeBytes;
+    uint64_t availableBytes;
+    uint64_t usedBytes;
+
+    double usage;
+
+    int stats_available;
+
+} mount_info_t;
+
+typedef struct {
     char *name;
     char *parent_device;
 
@@ -55,6 +72,9 @@ typedef struct {
     unsigned long long sector_count;
 
     double capacityGiB;
+
+    size_t mount_count;
+    size_t *mount_indices;
 
 } partition_info_t;
 
@@ -700,6 +720,148 @@ int get_partition_info(
     closedir(block_dir);
 
     return result;
+}
+
+
+int get_mount_info(mount_info_t **mounts, size_t *count)
+{
+    if (mounts == NULL || count == NULL)
+        return -1;
+
+    *mounts = NULL;
+    *count = 0;
+
+    size_t capacity = 0;
+
+    FILE *fp = setmntent("/proc/mounts", "r");
+
+    if (fp == NULL) {
+        perror("setmntent");
+        return -1;
+    }
+
+    struct mntent *entry;
+
+    while ((entry = getmntent(fp)) != NULL) {
+
+        mount_info_t current = {0};
+
+        current.source = strdup(entry->mnt_fsname);
+        current.mount_point = strdup(entry->mnt_dir);
+        current.filesystem_type = strdup(entry->mnt_type);
+
+        if (current.source == NULL ||
+            current.mount_point == NULL ||
+            current.filesystem_type == NULL) {
+
+            free(current.source);
+            free(current.mount_point);
+            free(current.filesystem_type);
+
+            goto error;
+        }
+
+        struct statvfs stats;
+
+        if (statvfs(current.mount_point, &stats) == 0 &&
+            stats.f_frsize > 0) {
+
+            uintmax_t block_size = stats.f_frsize;
+
+            if (stats.f_blocks <= UINT64_MAX / block_size &&
+                stats.f_bfree <= UINT64_MAX / block_size &&
+                stats.f_bavail <= UINT64_MAX / block_size) {
+
+                uint64_t total =
+                    (uint64_t)(stats.f_blocks * block_size);
+
+                uint64_t free_space =
+                    (uint64_t)(stats.f_bfree * block_size);
+
+                uint64_t available =
+                    (uint64_t)(stats.f_bavail * block_size);
+
+                if (free_space <= total) {
+
+                    current.totalBytes = total;
+                    current.freeBytes = free_space;
+                    current.availableBytes = available;
+                    current.usedBytes = total - free_space;
+
+                    current.usage = total > 0
+                        ? ((double)current.usedBytes / total) * 100.0
+                        : 0.0;
+
+                    current.stats_available = 1;
+                }
+            }
+        }
+
+        if (*count == capacity) {
+
+            size_t new_capacity = capacity == 0
+                ? 8
+                : capacity * 2;
+
+            if (new_capacity < capacity ||
+                new_capacity > SIZE_MAX / sizeof(mount_info_t)) {
+
+                free(current.source);
+                free(current.mount_point);
+                free(current.filesystem_type);
+
+                goto error;
+            }
+
+            mount_info_t *temp = realloc(
+                *mounts,
+                new_capacity * sizeof(mount_info_t)
+            );
+
+            if (temp == NULL) {
+
+                free(current.source);
+                free(current.mount_point);
+                free(current.filesystem_type);
+
+                goto error;
+            }
+
+            *mounts = temp;
+            capacity = new_capacity;
+        }
+
+        (*mounts)[*count] = current;
+        (*count)++;
+    }
+
+    {
+        int read_error = ferror(fp);
+        endmntent(fp);
+
+        if (read_error) {
+            goto error_no_file;
+        }
+    }
+
+    return 0;
+
+error:
+    endmntent(fp);
+
+error_no_file:
+    for (size_t i = 0; i < *count; i++) {
+        free((*mounts)[i].source);
+        free((*mounts)[i].mount_point);
+        free((*mounts)[i].filesystem_type);
+    }
+
+    free(*mounts);
+
+    *mounts = NULL;
+    *count = 0;
+
+    return -1;
 }
 
 void displayInfoMemory(mem_info_t * mem) {
