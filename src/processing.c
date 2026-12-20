@@ -49,3 +49,34 @@ int get_load_average(load_average_t *load)
 
     return 0;
 }
+
+int get_cpu_stats(cpu_stats_t *stats)
+{
+    if (stats == NULL)
+        return -1;
+
+    FILE *fp = fopen("/proc/stat", "r");
+
+    if (fp == NULL)
+        return -1;
+
+    int result = fscanf(fp,
+                        "cpu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu",
+                        &stats->user,
+                        &stats->nice,
+                        &stats->system,
+                        &stats->idle,
+                        &stats->iowait,
+                        &stats->irq,
+                        &stats->softirq,
+                        &stats->steal,
+                        &stats->guest,
+                        &stats->guest_nice);
+
+    fclose(fp);
+
+    if (result != 10)
+        return -1;
+
+    return 0;
+}
