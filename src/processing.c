@@ -1,4 +1,12 @@
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dirent.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdint.h>
+#include <sys/types.h>
+
 #include "processing.h"
 
 int get_system_uptime(system_uptime_t *uptime)
@@ -79,4 +87,71 @@ int get_cpu_stats(cpu_stats_t *stats)
         return -1;
 
     return 0;
+}
+
+int get_process_list(process_info_t **processes, size_t *count)
+{
+    if (processes == NULL || count == NULL)
+        return -1;
+
+    *processes = NULL;
+    *count = 0;
+
+    DIR *dir = opendir("/proc");
+
+    if (dir == NULL)
+        return -1;
+
+    struct dirent *entry;
+    size_t capacity = 0;
+
+    while ((entry = readdir(dir)) != NULL)
+    {
+        char *endptr;
+
+        errno = 0;
+        long pid = strtol(entry->d_name, &endptr, 10);
+
+        if (errno != 0 || endptr == entry->d_name ||
+            *endptr != '\0' || pid <= 0 || pid > INT_MAX)
+            continue;
+
+        if (*count == capacity)
+        {
+            size_t new_capacity = capacity == 0 ? 16 : capacity * 2;
+
+            if (new_capacity < capacity ||
+                new_capacity > SIZE_MAX / sizeof(**processes))
+                goto cleanup;
+
+            process_info_t *temp = realloc(
+                *processes,
+                new_capacity * sizeof(**processes)
+            );
+
+            if (temp == NULL)
+                goto cleanup;
+
+            *processes = temp;
+            capacity = new_capacity;
+        }
+
+        (*processes)[*count].pid = (pid_t)pid;
+        (*count)++;
+    }
+
+    if (closedir(dir) == -1)
+        goto failure;
+
+    return 0;
+
+cleanup:
+    closedir(dir);
+
+failure:
+    free(*processes);
+    *processes = NULL;
+    *count = 0;
+
+    return -1;
 }

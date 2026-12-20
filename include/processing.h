@@ -1,5 +1,12 @@
 #ifndef PROCESSING_H
 #define PROCESSING_H
+#include <sys/types.h>
+
+typedef struct
+{
+    pid_t pid;
+
+} process_info_t;
 
 typedef struct
 {
@@ -39,5 +46,6 @@ typedef struct
 int get_system_uptime(system_uptime_t *uptime);
 int get_load_average(load_average_t *load);
 int get_cpu_stats(cpu_stats_t *stats);
+int get_process_list(process_info_t **processes, size_t *count);
 
 #endif
