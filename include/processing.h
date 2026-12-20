@@ -21,7 +21,23 @@ typedef struct
 
 } load_average_t;
 
+typedef struct
+{
+    unsigned long long user;
+    unsigned long long nice;
+    unsigned long long system;
+    unsigned long long idle;
+    unsigned long long iowait;
+    unsigned long long irq;
+    unsigned long long softirq;
+    unsigned long long steal;
+    unsigned long long guest;
+    unsigned long long guest_nice;
+
+} cpu_stats_t;
+
 int get_system_uptime(system_uptime_t *uptime);
 int get_load_average(load_average_t *load);
+int get_cpu_stats(cpu_stats_t *stats);
 
 #endif
