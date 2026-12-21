@@ -5,6 +5,16 @@
 typedef struct
 {
     pid_t pid;
+    pid_t ppid;
+
+    char *name;
+    char state;
+
+    unsigned int uid;
+    unsigned int threads;
+
+    unsigned long long virtual_memory;
+    unsigned long long resident_memory;
 
 } process_info_t;
 
@@ -47,5 +57,6 @@ int get_system_uptime(system_uptime_t *uptime);
 int get_load_average(load_average_t *load);
 int get_cpu_stats(cpu_stats_t *stats);
 int get_process_list(process_info_t **processes, size_t *count);
+int get_process_metadata(process_info_t *process);
 
 #endif
