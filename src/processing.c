@@ -156,3 +156,133 @@ failure:
     return -1;
 }
 
+int get_process_metadata(process_info_t *process)
+{
+    if (process == NULL || process->pid <= 0)
+        return -1;
+
+    char path[64];
+
+    int len = snprintf(path, sizeof(path),
+                       "/proc/%d/status", (int)process->pid);
+
+    if (len < 0 || (size_t)len >= sizeof(path))
+        return -1;
+
+    FILE *fp = fopen(path, "r");
+
+    if (fp == NULL)
+        return -1;
+
+    /* Initialize metadata fields */
+    free(process->name);
+    process->name = NULL;
+
+    process->ppid = 0;
+    process->state = '\0';
+    process->uid = 0;
+    process->threads = 0;
+    process->virtual_memory = 0;
+    process->resident_memory = 0;
+
+    char line[512];
+
+    unsigned int found = 0;
+
+    while (fgets(line, sizeof(line), fp) != NULL)
+    {
+        if (strncmp(line, "Name:", 5) == 0)
+        {
+            char *value = line + 5;
+
+            while (*value == ' ' || *value == '\t')
+                value++;
+
+            value[strcspn(value, "\n")] = '\0';
+
+            size_t length = strlen(value);
+
+            process->name = malloc(length + 1);
+
+            if (process->name == NULL)
+                goto cleanup;
+
+            memcpy(process->name, value, length + 1);
+            found |= 1U;
+        }
+
+        else if (strncmp(line, "State:", 6) == 0)
+        {
+            if (sscanf(line + 6, " %c", &process->state) != 1)
+                goto cleanup;
+
+            found |= 2U;
+        }
+
+        else if (strncmp(line, "PPid:", 5) == 0)
+        {
+            int value;
+
+            if (sscanf(line + 5, "%d", &value) != 1 || value < 0)
+                goto cleanup;
+
+            process->ppid = (pid_t)value;
+            found |= 4U;
+        }
+
+        else if (strncmp(line, "Uid:", 4) == 0)
+        {
+            if (sscanf(line + 4, "%u", &process->uid) != 1)
+                goto cleanup;
+
+            found |= 8U;
+        }
+
+        else if (strncmp(line, "Threads:", 8) == 0)
+        {
+            if (sscanf(line + 8, "%u", &process->threads) != 1)
+                goto cleanup;
+
+            found |= 16U;
+        }
+
+        else if (strncmp(line, "VmSize:", 7) == 0)
+        {
+            unsigned long long kb;
+
+            if (sscanf(line + 7, "%llu", &kb) != 1 ||
+                kb > ULLONG_MAX / 1024ULL)
+                goto cleanup;
+
+            process->virtual_memory = kb * 1024ULL;
+        }
+
+        else if (strncmp(line, "VmRSS:", 6) == 0)
+        {
+            unsigned long long kb;
+
+            if (sscanf(line + 6, "%llu", &kb) != 1 ||
+                kb > ULLONG_MAX / 1024ULL)
+                goto cleanup;
+
+            process->resident_memory = kb * 1024ULL;
+        }
+    }
+
+    fclose(fp);
+
+    /* Name, State, PPid, Uid and Threads must be present */
+    if ((found & 31U) != 31U)
+        goto failure;
+
+    return 0;
+
+cleanup:
+    fclose(fp);
+
+failure:
+    free(process->name);
+    process->name = NULL;
+
+    return -1;
+}
