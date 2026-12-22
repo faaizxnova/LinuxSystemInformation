@@ -136,7 +136,10 @@ int get_process_list(process_info_t **processes, size_t *count)
             capacity = new_capacity;
         }
 
-        (*processes)[*count].pid = (pid_t)pid;
+        (*processes)[*count] = (process_info_t) {
+            .pid = (pid_t)pid
+        };
+        
         (*count)++;
     }
 
