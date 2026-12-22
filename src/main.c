@@ -3,42 +3,58 @@
 #include "storage.h"
 #include "processing.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 int main(void) {
-    cpu_info_t cpu[11];
-    mem_info_t mem;
-    storage_info_t nvme = {0};
-    system_uptime_t sysUp = {0};
-    load_average_t loadAvg = {0};
+    process_info_t *processes = NULL;
+size_t process_count = 0;
 
-    get_cpu_info(cpu);
-    get_mem_info(&mem);
-    get_storage_info(&nvme);
-    get_system_uptime(&sysUp);
-    get_load_average(&loadAvg);
+if (get_process_list(&processes, &process_count) == 0)
+{
+    printf("Total processes discovered: %zu\n", process_count);
 
-    //displayInfoCPU(cpu);
-    //displayInfoMemory(&mem);
-    //displayInfoStorage(&nvme);
+    for (size_t i = 0; i < process_count; i++)
+    {
+        if (get_process_metadata(&processes[i]) != 0)
+        {
+            free(processes[i].name);
+            processes[i].name = NULL;
+            continue;
+        }
+    }
 
-    //discover_block_devices();
+    process_info_t *top_processes = NULL;
 
-    // printf("NVMe: %d\n",
-    //     is_partition("/sys/block/nvme0n1"));
+    size_t top_count = get_top_memory_processes(
+        processes,
+        process_count,
+        &top_processes,
+        5
+    );
 
-    // printf("Partition 6: %d\n",
-    //     is_partition("/sys/block/nvme0n1/nvme0n1p6"));
+    printf("\n========== TOP 5 MEMORY PROCESSES ==========\n");
 
-    // printf("ZRAM: %d\n",
-    //     is_partition("/sys/block/zram0"));
-    
-    // read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/partition", &value);
-    // printf("\n%llu", value);
-    // read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/start", &value);
-    // printf("\n%llu", value);
-    // read_sys_ull("/sys/block/nvme0n1/nvme0n1p6/size", &value);
-    // printf("\n%llu", value);
-    
-    printf("%lf %lf %lf %u/%u %u", loadAvg.load_1min, loadAvg.load_5min, loadAvg.load_15min, loadAvg.runnable_processes, loadAvg.total_processes, loadAvg.last_pid);
-    return 0;
+    for (size_t i = 0; i < top_count; i++)
+    {
+        printf(
+            "%zu. PID: %d | Name: %s | Memory: %.2f MB\n",
+            i + 1,
+            (int)top_processes[i].pid,
+            top_processes[i].name,
+            (double)top_processes[i].resident_memory /
+                (1024.0 * 1024.0)
+        );
+    }
+
+    free(top_processes);
+
+    for (size_t i = 0; i < process_count; i++)
+        free(processes[i].name);
+
+    free(processes);
+}
+else
+{
+    printf("Failed to enumerate processes.\n");
+}
 }

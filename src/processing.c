@@ -139,7 +139,7 @@ int get_process_list(process_info_t **processes, size_t *count)
         (*processes)[*count] = (process_info_t) {
             .pid = (pid_t)pid
         };
-        
+
         (*count)++;
     }
 
@@ -275,7 +275,7 @@ int get_process_metadata(process_info_t *process)
     fclose(fp);
 
     /* Name, State, PPid, Uid and Threads must be present */
-    if ((found & 31U) != 31U)
+    if ((found ^ 31U) != 0U)
         goto failure;
 
     return 0;
@@ -288,4 +288,60 @@ failure:
     process->name = NULL;
 
     return -1;
+}
+
+size_t get_top_memory_processes(
+    process_info_t *processes,
+    size_t count,
+    process_info_t **top_processes,
+    size_t limit)
+{
+    if (top_processes == NULL)
+        return 0;
+
+    *top_processes = NULL;
+
+    if (processes == NULL || count == 0 || limit == 0)
+        return 0;
+
+    size_t result_count = count < limit ? count : limit;
+
+    if (result_count > SIZE_MAX / sizeof(**top_processes))
+        return 0;
+
+    process_info_t *result = malloc(
+        result_count * sizeof(*result)
+    );
+
+    if (result == NULL)
+        return 0;
+
+    size_t selected = 0;
+
+    for (size_t i = 0; i < count; i++)
+    {
+        size_t position = selected;
+
+        while (position > 0 &&
+               processes[i].resident_memory >
+               result[position - 1].resident_memory)
+        {
+            position--;
+        }
+
+        if (position >= result_count)
+            continue;
+
+        if (selected < result_count)
+            selected++;
+
+        for (size_t j = selected - 1; j > position; j--)
+            result[j] = result[j - 1];
+
+        result[position] = processes[i];
+    }
+
+    *top_processes = result;
+
+    return selected;
 }

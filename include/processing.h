@@ -58,5 +58,11 @@ int get_load_average(load_average_t *load);
 int get_cpu_stats(cpu_stats_t *stats);
 int get_process_list(process_info_t **processes, size_t *count);
 int get_process_metadata(process_info_t *process);
+size_t get_top_memory_processes(
+    process_info_t *processes,
+    size_t count,
+    process_info_t **top_processes,
+    size_t limit
+);
 
 #endif
