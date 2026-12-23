@@ -2,6 +2,8 @@
 #include "memory.h"
 #include "storage.h"
 #include "processing.h"
+#include "firmware.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -57,4 +59,43 @@ else
 {
     printf("Failed to enumerate processes.\n");
 }
+firmware_info_t firmware = {0};
+
+if (get_firmware_info(&firmware) == 0)
+{
+    printf("\n========== FIRMWARE INFORMATION ==========\n");
+
+    printf("BIOS Vendor       : %s\n",
+           firmware.bios_vendor ? firmware.bios_vendor : "Unavailable");
+
+    printf("BIOS Version      : %s\n",
+           firmware.bios_version ? firmware.bios_version : "Unavailable");
+
+    printf("BIOS Date         : %s\n",
+           firmware.bios_date ? firmware.bios_date : "Unavailable");
+
+    printf("System Vendor     : %s\n",
+           firmware.system_vendor ? firmware.system_vendor : "Unavailable");
+
+    printf("Product Name      : %s\n",
+           firmware.product_name ? firmware.product_name : "Unavailable");
+
+    printf("Product Version   : %s\n",
+           firmware.product_version ? firmware.product_version : "Unavailable");
+
+    printf("Board Vendor      : %s\n",
+           firmware.board_vendor ? firmware.board_vendor : "Unavailable");
+
+    printf("Board Name        : %s\n",
+           firmware.board_name ? firmware.board_name : "Unavailable");
+
+    printf("Board Version     : %s\n",
+           firmware.board_version ? firmware.board_version : "Unavailable");
+
+    printf("Chassis Type      : %s\n",
+           firmware.chassis_type ? firmware.chassis_type : "Unavailable");
+}
+
+free_firmware_info(&firmware);
+return 0;
 }
