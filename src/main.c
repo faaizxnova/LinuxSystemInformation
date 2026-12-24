@@ -3,99 +3,48 @@
 #include "storage.h"
 #include "processing.h"
 #include "firmware.h"
+#include "system_info.h"
 
-#include <stdio.h>
 #include <stdlib.h>
+#include <stdio.h>
 
-int main(void) {
-    process_info_t *processes = NULL;
-size_t process_count = 0;
-
-if (get_process_list(&processes, &process_count) == 0)
+int main(void)
 {
-    printf("Total processes discovered: %zu\n", process_count);
+    system_info_t system = {0};
 
-    for (size_t i = 0; i < process_count; i++)
+    if (collect_system_info(&system) != 0)
     {
-        if (get_process_metadata(&processes[i]) != 0)
-        {
-            free(processes[i].name);
-            processes[i].name = NULL;
-            continue;
-        }
+        fprintf(stderr, "System information collection failed.\n");
+        return 1;
     }
 
-    process_info_t *top_processes = NULL;
+    printf("System information collection completed.\n");
 
-    size_t top_count = get_top_memory_processes(
-        processes,
-        process_count,
-        &top_processes,
-        5
-    );
+    printf("CPU status       : %s\n",
+           system.cpu_status == 0 ? "Success" : "Failed");
 
-    printf("\n========== TOP 5 MEMORY PROCESSES ==========\n");
+    printf("Memory status    : %s\n",
+           system.memory_status == 0 ? "Success" : "Failed");
 
-    for (size_t i = 0; i < top_count; i++)
-    {
-        printf(
-            "%zu. PID: %d | Name: %s | Memory: %.2f MB\n",
-            i + 1,
-            (int)top_processes[i].pid,
-            top_processes[i].name,
-            (double)top_processes[i].resident_memory /
-                (1024.0 * 1024.0)
-        );
-    }
+    printf("Storage status   : %s\n",
+           system.storage_status == 0 ? "Success" : "Failed");
 
-    free(top_processes);
+    printf("Partition status : %s\n",
+           system.partition_status == 0 ? "Success" : "Failed");
 
-    for (size_t i = 0; i < process_count; i++)
-        free(processes[i].name);
+    printf("Filesystem status: %s\n",
+           system.filesystem_status == 0 ? "Success" : "Failed");
 
-    free(processes);
-}
-else
-{
-    printf("Failed to enumerate processes.\n");
-}
-firmware_info_t firmware = {0};
+    printf("Firmware status  : %s\n",
+           system.firmware_status == 0 ? "Success" : "Failed");
 
-if (get_firmware_info(&firmware) == 0)
-{
-    printf("\n========== FIRMWARE INFORMATION ==========\n");
+    printf("\nTotal processes discovered: %zu\n",
+           system.process_count);
 
-    printf("BIOS Vendor       : %s\n",
-           firmware.bios_vendor ? firmware.bios_vendor : "Unavailable");
+    printf("Top processes identified: %zu\n",
+           system.top_process_count);
 
-    printf("BIOS Version      : %s\n",
-           firmware.bios_version ? firmware.bios_version : "Unavailable");
+    free_system_info(&system);
 
-    printf("BIOS Date         : %s\n",
-           firmware.bios_date ? firmware.bios_date : "Unavailable");
-
-    printf("System Vendor     : %s\n",
-           firmware.system_vendor ? firmware.system_vendor : "Unavailable");
-
-    printf("Product Name      : %s\n",
-           firmware.product_name ? firmware.product_name : "Unavailable");
-
-    printf("Product Version   : %s\n",
-           firmware.product_version ? firmware.product_version : "Unavailable");
-
-    printf("Board Vendor      : %s\n",
-           firmware.board_vendor ? firmware.board_vendor : "Unavailable");
-
-    printf("Board Name        : %s\n",
-           firmware.board_name ? firmware.board_name : "Unavailable");
-
-    printf("Board Version     : %s\n",
-           firmware.board_version ? firmware.board_version : "Unavailable");
-
-    printf("Chassis Type      : %s\n",
-           firmware.chassis_type ? firmware.chassis_type : "Unavailable");
-}
-
-free_firmware_info(&firmware);
-return 0;
+    return 0;
 }
