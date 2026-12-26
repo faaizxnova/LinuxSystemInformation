@@ -10,7 +10,20 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/**
+ * read_sysblock_info - Read one unsigned block-device attribute from sysfs.
+ * @path: Sysfs attribute path to read.
+ * @value: Receives the parsed value on success.
+ *
+ * Returns 0 for a valid value representable as unsigned int, or -1 on error.
+ */
 int read_sysblock_info(const char * path, unsigned int * value) {
+    // Error : Reject null arguments before opening a path or writing a result.
+    if(path == NULL || value == NULL) {
+        return -1;
+    }
+
+    // Sysfs attributes are exposed as text files, so read one bounded line.
     FILE * fp =  fopen(path, "r");
 
     if(fp == NULL) {
@@ -20,7 +33,11 @@ int read_sysblock_info(const char * path, unsigned int * value) {
 
     char line[256];
 
-    fgets(line, sizeof(line), fp);
+    // Error : Check the read before parsing line, which is otherwise uninitialized.
+    if(fgets(line, sizeof(line), fp) == NULL) {
+        fclose(fp);
+        return -1;
+    }
 
     fclose(fp);
 
@@ -52,6 +69,12 @@ int read_sysblock_info(const char * path, unsigned int * value) {
     return 0;
 }
 
+/**
+ * is_partition - Check whether a sysfs device directory has a partition file.
+ * @device_path: Device directory under /sys/block.
+ *
+ * Returns 1 for a partition, 0 when the marker is absent, or -1 on error.
+ */
 int is_partition(const char * device_path) {
     if(device_path == NULL) {
         return -1;
@@ -76,6 +99,12 @@ int is_partition(const char * device_path) {
     return -1;
 }
 
+/**
+ * discover_block_devices - Print block-device directories found under /sys/block.
+ *
+ * Returns 0 after a complete directory scan, or -1 if opening, reading, or
+ * closing the directory fails.
+ */
 int discover_block_devices(void) {
     DIR * dir = opendir("/sys/block");
 
@@ -88,7 +117,19 @@ int discover_block_devices(void) {
     struct stat info;
     char path[PATH_MAX];
 
-    while((entry = readdir(dir)) != NULL) {
+    // Error : Reset errno before each readdir() so a read failure cannot look like normal EOF.
+    while(1) {
+        errno = 0;
+        entry = readdir(dir);
+
+        if(entry == NULL) {
+            if(errno != 0) {
+                closedir(dir);
+                return -1;
+            }
+            break;
+        }
+
         if(strcmp(entry -> d_name, ".") == 0 || strcmp(entry -> d_name, "..") == 0) {
             continue;
         }

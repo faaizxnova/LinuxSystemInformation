@@ -5,6 +5,7 @@
 
 #define LINE "============================================================"
 
+/** Print CPU records or the module's unavailable status. */
 static void display_cpu(const system_info_t *info)
 {
     printf("\n%s\n", LINE);
@@ -17,9 +18,10 @@ static void display_cpu(const system_info_t *info)
         return;
     }
 
-    for (int i = 0; i < SYSTEM_CPU_COUNT; i++)
+    // Error : Display the discovered CPU count rather than a hard-coded total.
+    for (size_t i = 0; i < info->cpu_count; i++)
     {
-        printf("\nProcessor %d\n", i + 1);
+        printf("\nProcessor %zu\n", i + 1);
         printf("Processor ID : %u\n", info->cpu[i].logical_pross);
         printf("Vendor ID    : %s\n",
                info->cpu[i].v_id ? info->cpu[i].v_id : "Unavailable");
@@ -29,6 +31,7 @@ static void display_cpu(const system_info_t *info)
     }
 }
 
+/** Print memory and swap values or the module's unavailable status. */
 static void display_memory(const system_info_t *info)
 {
     printf("\n%s\n", LINE);
@@ -51,6 +54,7 @@ static void display_memory(const system_info_t *info)
     printf("Swap Free        : %llu MB\n", info->memory.swapFree);
 }
 
+/** Print storage capacity, usage, and block-size values. */
 static void display_storage(const system_info_t *info)
 {
     printf("\n%s\n", LINE);
@@ -80,6 +84,7 @@ static void display_storage(const system_info_t *info)
            info->storage.physical_block_size);
 }
 
+/** Print discovered partition metadata from the aggregate. */
 static void display_partitions(const system_info_t *info)
 {
     printf("\n%s\n", LINE);
@@ -111,6 +116,7 @@ static void display_partitions(const system_info_t *info)
     }
 }
 
+/** Print mount records and statistics when available. */
 static void display_filesystems(const system_info_t *info)
 {
     printf("\n%s\n", LINE);
@@ -163,13 +169,14 @@ static void display_filesystems(const system_info_t *info)
     }
 }
 
+/** Print uptime, load, CPU ticks, and the top memory processes. */
 static void display_processing(const system_info_t *info)
 {
     printf("\n%s\n", LINE);
     printf("                PROCESSING INFORMATION\n");
     printf("%s\n", LINE);
 
-    /* Uptime */
+    // Uptime
 
     if (info->uptime_status == 0)
     {
@@ -192,7 +199,7 @@ static void display_processing(const system_info_t *info)
         printf("\nSystem uptime unavailable.\n");
     }
 
-    /* Load Average */
+    // Load Average
 
     if (info->load_average_status == 0)
     {
@@ -218,7 +225,7 @@ static void display_processing(const system_info_t *info)
         printf("\nLoad average unavailable.\n");
     }
 
-    /* CPU Runtime Statistics */
+    // CPU Runtime Statistics
 
     if (info->cpu_stats_status == 0)
     {
@@ -241,7 +248,7 @@ static void display_processing(const system_info_t *info)
         printf("\nCPU runtime statistics unavailable.\n");
     }
 
-    /* Top Memory Processes */
+    // Top Memory Processes
 
     printf("\nTop Memory-Consuming Processes\n");
 
@@ -282,6 +289,7 @@ static void display_processing(const system_info_t *info)
     }
 }
 
+/** Print available DMI fields, substituting text for missing values. */
 static void display_firmware(const system_info_t *info)
 {
     printf("\n%s\n", LINE);
@@ -331,6 +339,12 @@ static void display_firmware(const system_info_t *info)
            f->chassis_type ? f->chassis_type : "Unavailable");
 }
 
+/**
+ * display_system_info - Print the collected module data as a terminal report.
+ * @info: Read-only aggregate populated by collect_system_info().
+ *
+ * This function borrows the aggregate and does not allocate or release data.
+ */
 void display_system_info(const system_info_t *info)
 {
     if (info == NULL)

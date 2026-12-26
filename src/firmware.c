@@ -6,6 +6,13 @@
 
 #define DMI_PATH "/sys/class/dmi/id/"
 
+/**
+ * read_dmi_attribute - Read one optional text attribute from the DMI sysfs tree.
+ * @attribute: Attribute filename relative to DMI_PATH.
+ *
+ * Returns an allocated, newline-trimmed string, or NULL when the attribute is
+ * unavailable or cannot be read. The caller owns a returned string.
+ */
 static char *read_dmi_attribute(const char *attribute)
 {
     char path[256];
@@ -51,10 +58,20 @@ static char *read_dmi_attribute(const char *attribute)
     return value;
 }
 
+/**
+ * get_firmware_info - Collect optional BIOS, system, board, and chassis strings.
+ * @firmware: Zero-initialized destination or a prior result from this function.
+ *
+ * Replaces owned strings in the destination. Missing or inaccessible DMI
+ * attributes remain NULL; returns -1 only for a null destination.
+ */
 int get_firmware_info(firmware_info_t *firmware)
 {
     if (firmware == NULL)
         return -1;
+
+    // Error : Release fields from a previous collection before overwriting their pointers.
+    free_firmware_info(firmware);
 
     firmware->bios_vendor = NULL;
     firmware->bios_version = NULL;
@@ -87,6 +104,10 @@ int get_firmware_info(firmware_info_t *firmware)
     return 0;
 }
 
+/**
+ * free_firmware_info - Release all strings owned by a firmware record.
+ * @firmware: Record to clear; NULL is accepted.
+ */
 void free_firmware_info(firmware_info_t *firmware)
 {
     if (firmware == NULL)

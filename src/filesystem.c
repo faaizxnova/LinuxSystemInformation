@@ -7,6 +7,14 @@
 #include <string.h>
 #include <sys/statvfs.h>
 
+/**
+ * get_mount_info - Collect mount names and best-effort filesystem statistics.
+ * @mounts: Receives an allocated array of mount records.
+ * @count: Receives the number of records in the array.
+ *
+ * Each record owns its three duplicated strings. The caller owns those strings
+ * and the array. Returns 0 on complete mount-table reading, or -1 on failure.
+ */
 int get_mount_info(mount_info_t **mounts, size_t *count)
 {
     if (mounts == NULL || count == NULL)
@@ -30,6 +38,7 @@ int get_mount_info(mount_info_t **mounts, size_t *count)
 
         mount_info_t current = {0};
 
+        // Duplicate strings because getmntent() reuses its internal entry buffer.
         current.source = strdup(entry->mnt_fsname);
         current.mount_point = strdup(entry->mnt_dir);
         current.filesystem_type = strdup(entry->mnt_type);
@@ -45,6 +54,7 @@ int get_mount_info(mount_info_t **mounts, size_t *count)
             goto error;
         }
 
+        // statvfs() measures the mounted filesystem, not the backing device.
         struct statvfs stats;
 
         if (statvfs(current.mount_point, &stats) == 0 &&

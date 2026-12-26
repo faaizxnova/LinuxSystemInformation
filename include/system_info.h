@@ -13,34 +13,36 @@
 #include "processing.h"
 #include "firmware.h"
 
-#define SYSTEM_CPU_COUNT 11
 #define SYSTEM_TOP_PROCESS_COUNT 5
 
+/** Aggregate of module results, dynamic arrays, and per-module statuses. */
 typedef struct
 {
-    /* CPU */
-    cpu_info_t cpu[SYSTEM_CPU_COUNT];
+    // CPU
+    // Error : Store the discovered count instead of assuming a fixed processor total.
+    cpu_info_t *cpu;
+    size_t cpu_count;
     int cpu_status;
 
-    /* Memory */
+    // Memory
     mem_info_t memory;
     int memory_status;
 
-    /* Storage */
+    // Storage
     storage_info_t storage;
     int storage_status;
 
-    /* Partitions */
+    // Partitions
     partition_info_t *partitions;
     size_t partition_count;
     int partition_status;
 
-    /* Filesystems */
+    // Filesystems
     mount_info_t *mounts;
     size_t mount_count;
     int filesystem_status;
 
-    /* Processing */
+    // Processing
     system_uptime_t uptime;
     load_average_t load_average;
     cpu_stats_t cpu_stats;
@@ -49,7 +51,7 @@ typedef struct
     int load_average_status;
     int cpu_stats_status;
 
-    /* Processes */
+    // Processes
     process_info_t *processes;
     size_t process_count;
 
@@ -58,14 +60,20 @@ typedef struct
 
     int process_status;
 
-    /* Firmware */
+    // Firmware
     firmware_info_t firmware;
     int firmware_status;
 
 } system_info_t;
 
+/**
+ * collect_system_info - Attempt each module and store its status in @info.
+ * @info: Zero-initialized destination or a prior result already freed.
+ * Returns -1 for NULL; otherwise returns 0 after attempting all modules.
+ */
 int collect_system_info(system_info_t *info);
 
+/** Release all allocations owned by the aggregate and reset it to zero. */
 void free_system_info(system_info_t *info);
 
 #endif

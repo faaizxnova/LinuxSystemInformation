@@ -11,31 +11,68 @@
 #include <sys/stat.h>
 #include <dirent.h>
 
+/**
+ * read_sys_ull - Read an unsigned long long value from a sysfs attribute.
+ * @path: Attribute path to open.
+ * @value: Receives the parsed value on success.
+ *
+ * Returns 0 for a valid in-range number, or -1 for open, read, or parse errors.
+ */
 int read_sys_ull(const char * path, unsigned long long * value) {
-    if(path == NULL) {
-        perror("path is not defined\n");
+    // Error : Reject null arguments before opening the attribute or writing output.
+    if(path == NULL || value == NULL) {
+        // Error : Do not use perror() when no failing system call established errno.
+        fprintf(stderr, "path or output pointer is not defined\n");
         return -1;
     }
 
     FILE * fp = fopen(path, "r");
+
+    // Error : Do not pass a failed fopen() result to fgets().
+    if(fp == NULL) {
+        perror("fopen");
+        return -1;
+    }
+
     char line[256];
     errno = 0;
 
     if(fgets(line, sizeof(line), fp) == NULL) {
-        perror("error while reading\n");
+        // Error : Report EOF/read failure directly because errno may be unchanged at EOF.
+        fprintf(stderr, "unable to read value from %s\n", path);
+        // Error : Close the opened sysfs file when its first read fails.
+        fclose(fp);
         return -1;
     }
     
+    char * start = line;
     char * end;
-    *value = strtoull(line, &end, 10);
 
-        if (line == end) {
+    while(isspace((unsigned char)*start))
+        start++;
+
+    // Error : Reject a negative value because sysfs partition attributes are unsigned.
+    if(*start == '-') {
+        fclose(fp);
+        return -1;
+    }
+
+    // Error : Reset errno immediately before conversion so ERANGE belongs to strtoull().
+    errno = 0;
+    *value = strtoull(start, &end, 10);
+
+    if (start == end) {
         fprintf(stderr, "not found\n");
-
+        // Error : Reject a value with no numeric characters instead of returning success.
+        fclose(fp);
+        return -1;
     }
 
     if (errno == ERANGE) {
         fprintf(stderr, "out of range\n");
+        // Error : Reject overflow reported by strtoull().
+        fclose(fp);
+        return -1;
     }
 
     while (isspace((unsigned char)*end))
@@ -43,13 +80,25 @@ int read_sys_ull(const char * path, unsigned long long * value) {
 
     if (*end != '\0') {
         fprintf(stderr, "Unexpected characters while reading\n");
+        // Error : Close the stream when trailing input makes the value invalid.
+        fclose(fp);
         return -1;
 
     }
 
+    // Error : Release the sysfs stream after successfully parsing its value.
+    fclose(fp);
     return 0;
 }
 
+/**
+ * read_partition_metadata - Read the name, number, start, and size of a partition.
+ * @partition_path: Partition directory in sysfs.
+ * @parent_name: Name of the containing block device.
+ * @partition: Receives allocated name strings and numeric metadata on success.
+ *
+ * The caller owns the allocated strings in @partition after a successful return.
+ */
 int read_partition_metadata(
     const char *partition_path,
     const char *parent_name,
@@ -157,6 +206,14 @@ cleanup:
     return -1;
 }
 
+/**
+ * get_partition_info - Discover partitions below the block devices in /sys/block.
+ * @partitions: Receives the allocated result array.
+ * @count: Receives the number of valid entries in that array.
+ *
+ * The caller owns the array and each entry's allocated strings. On allocation
+ * failure, the valid partial array and count remain available for cleanup.
+ */
 int get_partition_info(
     partition_info_t **partitions,
     size_t *count
@@ -177,7 +234,16 @@ int get_partition_info(
     struct dirent *device_entry;
     int result = 0;
 
-    while ((device_entry = readdir(block_dir)) != NULL) {
+    // Error : Distinguish a directory read failure from normal end-of-directory.
+    while (1) {
+        errno = 0;
+        device_entry = readdir(block_dir);
+
+        if (device_entry == NULL) {
+            if (errno != 0)
+                result = -1;
+            break;
+        }
 
         if (strcmp(device_entry->d_name, ".") == 0 ||
             strcmp(device_entry->d_name, "..") == 0)
@@ -209,7 +275,16 @@ int get_partition_info(
 
         struct dirent *partition_entry;
 
-        while ((partition_entry = readdir(device_dir)) != NULL) {
+        // Error : Detect failures while scanning this device's partition entries.
+        while (1) {
+            errno = 0;
+            partition_entry = readdir(device_dir);
+
+            if (partition_entry == NULL) {
+                if (errno != 0)
+                    result = -1;
+                break;
+            }
 
             if (strcmp(partition_entry->d_name, ".") == 0 ||
                 strcmp(partition_entry->d_name, "..") == 0)
@@ -265,13 +340,17 @@ int get_partition_info(
             (*count)++;
         }
 
-        closedir(device_dir);
+        // Error : Preserve a directory-close failure in the function result.
+        if (closedir(device_dir) == -1)
+            result = -1;
 
         if (result != 0)
             break;
     }
 
-    closedir(block_dir);
+    // Error : Preserve a block-directory close failure in the function result.
+    if (closedir(block_dir) == -1)
+        result = -1;
 
     return result;
 }

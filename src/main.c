@@ -9,6 +9,11 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+/**
+ * main - Collect, display, and release one Linux system information snapshot.
+ *
+ * Returns 0 after a report is displayed, or 1 if aggregate collection fails.
+ */
 int main(void)
 {
            system_info_t system = {0};
